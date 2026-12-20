@@ -270,3 +270,10 @@ nav.tabs button[aria-current="page"]{color:var(--gold)}
 header.top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}
 header.top .brand{font-size:26px;letter-spacing:.3em;margin-right:-.3em;text-align:center}
 header.top .hr{display:flex;justify-content:flex-end}
+.setrow.cardio{grid-template-columns:30px minmax(0,1.1fr) minmax(0,1fr) 46px 46px}
+.setrow.cardio select.field{height:44px;padding:0 8px;font-size:15px}
+.goalpick{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.goalpick label{display:flex;gap:8px;align-items:flex-start;background:var(--bg);border:1px solid var(--line);padding:10px;min-height:44px;cursor:pointer;clip-path:var(--chf);font-size:14px;line-height:1.3}
+.goalpick label:has(input:checked){border-color:var(--gold);color:var(--gold)}
+.goalpick small{color:var(--muted);font-size:12px}
+.goalpick input{accent-color:var(--cr);margin-top:2px}

@@ -1,5 +1,6 @@
-/* Programme par défaut : La Forge, Bloc 1. Remplacé par celui de ta sauvegarde si tu en importes une. */
+/* Programme par défaut : La Forge, Bloc 1. Augmente "version" à chaque changement : chaque téléphone le reçoit tout seul au prochain lancement. */
 window.DEFAULT_PROGRAM={
+ "version": 1,
  "blockStart": "2026-12-07",
  "blockWeeks": 8,
  "days": {
