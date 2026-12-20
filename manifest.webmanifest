@@ -1,0 +1,17 @@
+{
+  "name": "Agôgè · La Forge",
+  "short_name": "Agôgè",
+  "description": "Carnet d'entraînement : séances, chronos, progrès.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#13110e",
+  "theme_color": "#13110e",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
