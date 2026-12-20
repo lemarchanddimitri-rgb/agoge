@@ -267,3 +267,6 @@ nav.tabs button[aria-current="page"]{color:var(--gold)}
 .rk.leo h3{color:var(--gold);text-shadow:0 0 18px rgba(232,190,110,.5)}
 .prs li .num{font-family:var(--f-num);font-weight:800;font-size:17px}
 .overlay{background:#0D0C0B}
+header.top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}
+header.top .brand{font-size:26px;letter-spacing:.3em;margin-right:-.3em;text-align:center}
+header.top .hr{display:flex;justify-content:flex-end}

@@ -1,5 +1,5 @@
 /* Service worker : met l'app en cache pour qu'elle marche sans réseau. Change VERSION à chaque mise à jour. */
-const VERSION='agoge-v3';
+const VERSION='agoge-v4';
 const FILES=['./','index.html','css/app.css','js/app.js','js/program.js','manifest.webmanifest','fonts/fonts.css',
  'icons/icon.svg','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png',
  'fonts/Archivo-latin.woff2','fonts/BigShoulders-latin.woff2','fonts/Cinzel-latin-30d2fd.woff2','fonts/ReemKufi-arabic-0a500c.woff2'];

@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const APP_VERSION='2.0';
+const APP_VERSION='2.1';
 const $app=document.getElementById('app'),$tabs=document.getElementById('tabs'),$timer=document.getElementById('timer'),$ov=document.getElementById('overlay'),$toast=document.getElementById('toast');
 const DAYN={1:'Lundi',2:'Mardi',3:'Mercredi',4:'Jeudi',5:'Vendredi'};
 const DAYS={1:'L',2:'M',3:'M',4:'J',5:'V'};
@@ -131,13 +131,9 @@ function gauges(){const f=forceStats();const sw=streakWeeks();const nWeek=weekCo
 const GEAR='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>';
 function render(){renderTabs();
   shieldN=0;
-  let h='<header class="top"><button class="brandbtn" data-act="about" aria-expanded="'+S.aboutOpen+'" aria-controls="about"><span class="brand">AGÔGÈ</span><span class="hintx">'+(S.aboutOpen?'masquer ▴':'le sens du nom ▾')+'</span></button>';
-  const bw=blockWeek();if(bw&&S.program){h+='<span class="blockpill">'+(bw.before?'J-'+bw.days:'Sem. '+Math.min(bw.w,99)+'/'+(S.program.blockWeeks||8))+'</span>'}
-  h+='<button class="gear" data-tab="settings" aria-label="Réglages et sauvegarde"'+(S.tab==='settings'?' aria-current="page"':'')+'>'+GEAR+'</button></header>';
-  if(S.aboutOpen)h+='<section class="about" id="about" style="margin-bottom:16px">'+
-   '<div class="it"><div class="w"><b>ἀγωγή · Agôgè</b><span>grec ancien</span></div><p>Le système d\'éducation et d\'entraînement de Sparte, suivi dès l\'enfance : discipline, endurance, combat, vie en groupe. C\'est ce qui fabriquait les Spartiates.</p></div>'+
-   '<div class="it"><div class="w"><b class="ar" lang="ar" dir="rtl">رياضة النفس</b><span>Riyâdat an-nafs · arabe</span></div><p>Littéralement « l\'entraînement de l\'âme ». Riyâda est le mot courant pour « sport » ; dans la tradition islamique, riyâdat an-nafs désigne le dressage de l\'âme par la discipline et l\'effort : le corps et l\'esprit travaillés ensemble.</p></div>'+
-   '<div class="it"><div class="w"><b>La Forge</b><span>français</span></div><p>Le métal brut devient une lame à force de feu et de coups de marteau répétés. Chaque séance tenue est un coup de marteau.</p></div></section>';
+  let h='<header class="top">';
+  const bw=blockWeek();h+='<span class="hl">'+(bw&&S.program?'<span class="blockpill">'+(bw.before?'J-'+bw.days:'Sem. '+Math.min(bw.w,99)+'/'+(S.program.blockWeeks||8))+'</span>':'')+'</span>';
+  h+='<span class="brand">AGÔGÈ</span><span class="hr"><button class="gear" data-tab="settings" aria-label="Réglages et sauvegarde"'+(S.tab==='settings'?' aria-current="page"':'')+'>'+GEAR+'</button></span></header>';
   if(S.tab==='today')h+=S.active?viewSession():viewToday();
   else if(S.tab==='program')h+=viewProgram();
   else if(S.tab==='ranks')h+=viewRanks();
@@ -583,7 +579,6 @@ document.addEventListener('click',e=>{
   if(a==='hdel-ok'){S.sessions=S.sessions.filter(s=>s.id!==t.dataset.id);S.confirm=null;persist();toast('Séance supprimée.');render();return}
   if(a==='lift'){S.progEx=t.dataset.id;try{localStorage.setItem('agoge.progEx',S.progEx)}catch(_){}render();const el=document.getElementById('detail');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(a==='weigh'||a==='force'){S.tab='ranks';try{localStorage.setItem('agoge.tab',S.tab)}catch(_){}render();const el=document.getElementById(a==='weigh'?'weigh':'progress');if(el)el.scrollIntoView({block:'start'});if(a==='weigh'){const i=document.getElementById('w-kg');if(i)i.focus({preventScroll:true})}return}
-  if(a==='about'){S.aboutOpen=!S.aboutOpen;render();return}
   if(a==='more'){S.histDays+=28;render();return}
   if(a==='restart'){S.confirm='restart';render();return}
   if(a==='restart-ok'){const P=clone(S.program);P.blockStart=ymd(mondayOf(new Date()));S.confirm=null;saveProgram(P);return}
