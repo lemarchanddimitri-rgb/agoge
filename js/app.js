@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const APP_VERSION='1.1';
+const APP_VERSION='2.0';
 const $app=document.getElementById('app'),$tabs=document.getElementById('tabs'),$timer=document.getElementById('timer'),$ov=document.getElementById('overlay'),$toast=document.getElementById('toast');
 const DAYN={1:'Lundi',2:'Mardi',3:'Mercredi',4:'Jeudi',5:'Vendredi'};
 const DAYS={1:'L',2:'M',3:'M',4:'J',5:'V'};
@@ -38,7 +38,7 @@ function loadData(){
 const D=loadData();
 const S={program:D.program,sessions:D.sessions||[],weights:D.weights||[],settings:D.settings,active:D.active||null,timer:D.timer||null,chrono:null,
   tab:'today',pickDay:null,histDays:28,progEx:null,editing:null,openHist:{},confirm:null,showCues:{},openDays:{},aboutOpen:false,scrollNext:false};
-try{const t=localStorage.getItem('agoge.tab');if(t&&t!=='settings')S.tab=t;const p=localStorage.getItem('agoge.progEx');if(p)S.progEx=p}catch(e){}
+try{const t=localStorage.getItem('agoge.tab');if(t&&t!=='settings')S.tab=t==='progress'?'ranks':t;const p=localStorage.getItem('agoge.progEx');if(p)S.progEx=p}catch(e){}
 function persist(){
   try{localStorage.setItem(KEY,JSON.stringify({program:S.program,sessions:S.sessions,weights:S.weights,settings:S.settings,active:S.active,timer:S.timer}));return true}
   catch(e){toast('Enregistrement impossible : stockage du téléphone plein.');return false}
@@ -82,20 +82,65 @@ function nextSet(){
 }
 function nextTxt(){const n=nextSet();if(!n)return 'Dernière série faite : termine la séance';return (n.letter?'Tour '+(n.r+1)+' · '+n.letter+' ':'Série '+(n.r+1)+' · ')+n.ex.name}
 
+/* ---------- rangs et gloire ---------- */
+const RANKS=[
+ {k:'rec',n:'Recrue',m:'Fer',a:'#A9A39A',b:'#3E3A35'},
+ {k:'eph',n:'Éphèbe',m:'Bronze',a:'#E3A866',b:'#7A4A1E'},
+ {k:'hop',n:'Hoplite',m:'Acier',a:'#D9DEE3',b:'#4E5862'},
+ {k:'spa',n:'Spartiate',m:'Cramoisi',a:'#E0574A',b:'#6B1A14'},
+ {k:'cha',n:'Champion',m:'Or',a:'#F0CB7A',b:'#8A6220'},
+ {k:'gla',n:'Gladiateur',m:'Obsidienne et braise',a:'#E2603A',b:'#1A1412'},
+ {k:'leo',n:'Léonidas',m:'Le dernier rang. Un seul, sans division.',a:'#F5D58A',b:'#7A2E5C',solo:true}];
+const DIV=['III','II','I'];
+const GLORY={session:100,record:25,recordMax:4,week:150};
+/* Chaque rang a 3 divisions ; une division coûte 500 de gloire de plus à chaque rang (Recrue 500, Éphèbe 1000…). Léonidas ≈ 10 mois à 5 séances par semaine. */
+const STEPS=(()=>{const out=[];let t=0;RANKS.forEach((r,i)=>{if(r.solo){out.push({r:i,d:null,at:t});return}const c=500*(i+1);DIV.forEach((_,j)=>{out.push({r:i,d:j,at:t});t+=c})});return out})();
+function glory(){
+  const all=sortAsc(S.sessions.filter(s=>s.status==='done'));const best={};const weeks={};let n=0,recs=0,full=0;
+  for(const s of all){n++;let r=0;
+    for(const id in (s.entries||{})){const p=perf(s.entries[id]);if(!p)continue;if(best[id]&&better(best[id],p))r++;if(!best[id]||better(best[id],p))best[id]=p}
+    recs+=Math.min(r,GLORY.recordMax);const wk=weekKey(s.date);(weeks[wk]=weeks[wk]||new Set()).add(s.date+'#'+s.dayKey)}
+  for(const k in weeks)if(weeks[k].size>=5)full++;
+  return {total:n*GLORY.session+recs*GLORY.record+full*GLORY.week,n,recs,full};
+}
+function rankOf(g){let i=0;while(i+1<STEPS.length&&STEPS[i+1].at<=g)i++;const st=STEPS[i],nx=STEPS[i+1]||null;const r=RANKS[st.r];
+  const lbl=st=>RANKS[st.r].n+(st.d==null?'':' '+DIV[st.d]);
+  return {i,st,r,label:lbl(st),next:nx?lbl(nx):null,need:nx?nx.at-g:0,pct:nx?Math.round((g-st.at)/(nx.at-st.at)*100):100,into:g-st.at,span:nx?nx.at-st.at:0}}
+let shieldN=0;
+function shield(r,size){const id='sg'+(shieldN++);const glow=r.k==='leo';
+  return '<svg class="shield" width="'+size+'" height="'+Math.round(size*1.125)+'" viewBox="0 0 64 72" aria-hidden="true"><defs><radialGradient id="'+id+'" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="'+r.a+'"/><stop offset="1" stop-color="'+r.b+'"/></radialGradient></defs>'+
+   (glow?'<path d="M32 1 63 11v23c0 19-13 31-31 37C14 65 1 53 1 34V11z" fill="none" stroke="'+r.a+'" stroke-width="2.5" opacity=".45"/>':'')+
+   '<path d="M32 4 60 13v21c0 17-12 28-28 34C16 62 4 51 4 34V13z" fill="url(#'+id+')" stroke="rgba(0,0,0,.55)" stroke-width="1.5"/>'+
+   '<path d="M32 10 54 17v17c0 13-9 22-22 27C19 56 10 47 10 34V17z" fill="none" stroke="rgba(255,255,255,.28)"/>'+
+   '<path d="M21 48 32 20 43 48" fill="none" stroke="rgba(15,10,6,.8)" stroke-width="5"/></svg>'}
+/* Jauge Force : progression moyenne des mouvements principaux depuis leur première séance du bloc */
+function forceStats(){const ids=S.program.mainLifts||[];const pcts=[];let firstDate=null;
+  ids.forEach(id=>{const f=findEx(id);if(!f)return;const ser=seriesFor(id);if(!ser.length)return;if(!firstDate||ser[0].s.date<firstDate)firstDate=ser[0].s.date;
+    if(ser.length>=2){const v=ser.map(x=>score(x.p,f.ex));pcts.push((v[v.length-1]-v[0])/v[0]*100)}});
+  return {pct:pcts.length?pcts.reduce((a,b)=>a+b,0)/pcts.length:null,firstDate,n:pcts.length}}
+const CRIES=['Debout','En garde','Au combat','Tiens la ligne','Forge-toi','Pas de retraite','Avance'];
+function cry(){const d=new Date();const dow=d.getDay();if(dow===0||dow===6)return 'Récupère';const doy=Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);return CRIES[doy%CRIES.length]}
+function rankCard(big){const g=glory();const k=rankOf(g.total);
+  return '<button class="rankc chf'+(big?' big':'')+'" data-tab="ranks"><div class="row" style="flex-wrap:nowrap;gap:14px">'+shield(k.r,big?84:64)+'<div style="flex:1;min-width:0;text-align:left"><div class="label">Ton rang</div><div class="rname">'+esc(k.label)+'</div><div class="muted" style="font-size:13px">'+(k.next?'Prochain : '+esc(k.next):'Rang ultime atteint')+'</div></div></div>'+
+   '<div class="gbar"><i style="width:'+k.pct+'%"></i></div><div class="gmeta"><span>'+(k.next?k.into.toLocaleString('fr-FR')+' / '+k.span.toLocaleString('fr-FR')+' gloire':g.total.toLocaleString('fr-FR')+' gloire')+'</span><span>'+(k.next?k.pct+' %':'')+'</span></div></button>'}
+function gauges(){const f=forceStats();const sw=streakWeeks();const nWeek=weekCount(ymd(mondayOf(new Date())));
+  return '<div class="stats"><button class="stat chf" data-act="force"><span>Force</span><b style="color:'+(f.pct==null?'var(--fg)':f.pct>0?'var(--good)':f.pct<0?'var(--bad)':'var(--fg)')+'">'+(f.pct==null?'–':(f.pct>0?'+':'')+fmtNum(Math.round(f.pct))+' %')+'</b><span>'+(f.pct==null?'après 2 séances sur un mouvement principal':'depuis le début du bloc')+'</span></button>'+
+   '<div class="stat chf"><span>Discipline</span><b>'+sw+' sem.</b><span>complètes d\'affilée</span><div class="dots" aria-label="'+nWeek+' séances sur 5 cette semaine">'+[0,1,2,3,4].map(i=>'<i'+(i<nWeek?' class="f"':'')+'></i>').join('')+'</div></div></div>'}
+
 /* ---------- rendu ---------- */
 const GEAR='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>';
 function render(){renderTabs();
-  let h='<header class="top"><div class="toprow"><button class="brandbtn" data-act="about" aria-expanded="'+S.aboutOpen+'" aria-controls="about"><div class="brand" aria-label="Agôgè, Riyâdat an-nafs, La Forge"><span>AGÔGÈ</span><span class="sep" aria-hidden="true">◆</span><span class="ar" lang="ar" dir="rtl">رياضة النفس</span><span class="sep" aria-hidden="true">◆</span><span>LA FORGE</span></div><span class="hintx">'+(S.aboutOpen?'Masquer le sens des noms ▴':'Le sens des noms ▾')+'</span></button>'+
-    '<button class="gear" data-tab="settings" aria-label="Réglages et sauvegarde"'+(S.tab==='settings'?' aria-current="page"':'')+'>'+GEAR+'</button></div><div class="subline"><small>'+(S.settings.name?'L\'entraînement de '+esc(S.settings.name):'Mon entraînement')+'</small>';
-  const bw=blockWeek();if(bw&&S.program){h+='<span class="blockpill">'+(bw.before?esc(S.program.name)+' · J-'+bw.days:esc(S.program.name)+' · sem. '+Math.min(bw.w,99)+'/'+(S.program.blockWeeks||8))+'</span>'}
-  h+='</div></header>';
+  shieldN=0;
+  let h='<header class="top"><button class="brandbtn" data-act="about" aria-expanded="'+S.aboutOpen+'" aria-controls="about"><span class="brand">AGÔGÈ</span><span class="hintx">'+(S.aboutOpen?'masquer ▴':'le sens du nom ▾')+'</span></button>';
+  const bw=blockWeek();if(bw&&S.program){h+='<span class="blockpill">'+(bw.before?'J-'+bw.days:'Sem. '+Math.min(bw.w,99)+'/'+(S.program.blockWeeks||8))+'</span>'}
+  h+='<button class="gear" data-tab="settings" aria-label="Réglages et sauvegarde"'+(S.tab==='settings'?' aria-current="page"':'')+'>'+GEAR+'</button></header>';
   if(S.aboutOpen)h+='<section class="about" id="about" style="margin-bottom:16px">'+
    '<div class="it"><div class="w"><b>ἀγωγή · Agôgè</b><span>grec ancien</span></div><p>Le système d\'éducation et d\'entraînement de Sparte, suivi dès l\'enfance : discipline, endurance, combat, vie en groupe. C\'est ce qui fabriquait les Spartiates.</p></div>'+
    '<div class="it"><div class="w"><b class="ar" lang="ar" dir="rtl">رياضة النفس</b><span>Riyâdat an-nafs · arabe</span></div><p>Littéralement « l\'entraînement de l\'âme ». Riyâda est le mot courant pour « sport » ; dans la tradition islamique, riyâdat an-nafs désigne le dressage de l\'âme par la discipline et l\'effort : le corps et l\'esprit travaillés ensemble.</p></div>'+
    '<div class="it"><div class="w"><b>La Forge</b><span>français</span></div><p>Le métal brut devient une lame à force de feu et de coups de marteau répétés. Chaque séance tenue est un coup de marteau.</p></div></section>';
   if(S.tab==='today')h+=S.active?viewSession():viewToday();
   else if(S.tab==='program')h+=viewProgram();
-  else if(S.tab==='progress')h+=viewProgress();
+  else if(S.tab==='ranks')h+=viewRanks();
   else if(S.tab==='settings')h+=viewSettings();
   else h+=viewHistory();
   $app.innerHTML=h;
@@ -104,34 +149,47 @@ function render(){renderTabs();
 const ICONS={
   today:'<svg viewBox="0 0 24 24"><path d="M3 10h3v4H3zM18 10h3v4h-3zM6 8h3v8H6zM15 8h3v8h-3zM9 12h6"/></svg>',
   program:'<svg viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/></svg>',
-  progress:'<svg viewBox="0 0 24 24"><path d="M4 19h16M5 15l4-4 3 3 6-7M14 7h4v4"/></svg>',
+  ranks:'<svg viewBox="0 0 24 24"><path d="M12 3 20 6v6c0 5-3.5 8-8 9.5C7.5 20 4 17 4 12V6z"/><path d="M9 15l3-7 3 7"/></svg>',
   history:'<svg viewBox="0 0 24 24"><path d="M12 7v5l3 2M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>'};
-function renderTabs(){const t=[['today',S.active?'Séance':'Aujourd\'hui'],['program','Programme'],['progress','Progrès'],['history','Historique']];
+function renderTabs(){const t=[['today',S.active?'Séance':'Aujourd\'hui'],['program','Programme'],['ranks','Rangs'],['history','Historique']];
   $tabs.innerHTML='<div class="in">'+t.map(([k,l])=>'<button data-tab="'+k+'"'+(S.tab===k?' aria-current="page"':'')+'>'+ICONS[k]+l+'</button>').join('')+'</div>'}
 
 function viewToday(){
   const dow=new Date().getDay();const isWE=dow===0||dow===6;
   const pick=S.pickDay||(isWE?null:String(dow));
-  const wk=ymd(mondayOf(new Date()));const nWeek=weekCount(wk);
+  const wk=ymd(mondayOf(new Date()));
   const doneDays=new Set(doneSessions().filter(s=>weekKey(s.date)===wk).map(s=>s.dayKey));
+  const todayKey=isWE?null:String(dow);
   let h='<div class="stack">';
-  if(!S.sessions.length)h+='<div class="notice good"><b>Bienvenue dans l\'app.</b> Tes séances sont enregistrées sur ce téléphone. Si tu as un historique de l\'ancien carnet, importe ta sauvegarde.<div style="margin-top:10px"><button class="btn small" data-tab="settings">Importer ma sauvegarde</button></div></div>';
-  h+='<div><div class="label">'+esc(fmtLong(today()))+'</div></div>';
-  h+='<div class="stats"><div class="stat"><b>'+nWeek+'<span class="num" style="font-size:18px;color:var(--muted)"> / 5</span></b><span>séances cette semaine</span></div><div class="stat"><b>'+streakWeeks()+'</b><span>semaines complètes d\'affilée</span></div></div>';
+  if(!S.settings.name)h+='<form class="panel chf" data-form="hello"><h2>Bienvenue, guerrier.</h2><p class="muted" style="margin:0">Ton prénom, pour que l\'app te parle à toi. Tout reste sur ce téléphone.</p><div class="row" style="flex-wrap:nowrap"><input class="field" id="hello-name" name="name" placeholder="Ton prénom" autocomplete="given-name" style="flex:1;min-width:0" required><button class="btn primary chf" type="submit">Valider</button></div>'+(!S.sessions.length?'<button class="btn small ghost" type="button" data-tab="settings">J\'ai une sauvegarde à importer</button>':'')+'</form>';
+  h+='<div><div class="label">'+esc(fmtLong(today()))+'</div><h1 class="hello">'+esc(cry())+(S.settings.name?',<br>'+esc(S.settings.name):'')+'.</h1></div>';
+  h+=rankCard(false)+gauges();
   const hasW=S.weights.some(w=>weekKey(w.date)===wk);
-  if(!hasW)h+='<div class="notice"><div class="row" style="justify-content:space-between"><span>Pesée de la semaine pas encore faite.</span><button class="btn small" data-tab="progress">Me peser</button></div></div>';
+  if(!hasW)h+='<div class="notice"><div class="row" style="justify-content:space-between"><span>Pesée de la semaine pas encore faite.</span><button class="btn small" data-act="weigh">Me peser</button></div></div>';
   const pl=plateaus();if(pl.length)h+='<div class="notice bad"><b>Plateau détecté</b> sur '+pl.map(esc).join(', ')+' : 2 séances sans progrès. Signal de bascule vers le Bloc 2, on en parle au bilan.</div>';
-  h+='<div class="days" role="group" aria-label="Choisir la séance">'+[1,2,3,4,5].map(d=>'<button class="day'+(doneDays.has(String(d))?' doneday':'')+'" data-pick="'+d+'" aria-pressed="'+(pick===String(d))+'">'+DAYS[d]+'<small>'+esc(S.program.days[d]?S.program.days[d].title:'')+'</small></button>').join('')+'</div>';
-  if(!pick){h+='<div class="panel"><h2>Repos</h2><p class="muted" style="margin:0">Le week-end, c\'est récupération complète. Si tu as raté une séance dans la semaine, choisis-la au-dessus.</p></div></div>';return h}
+  h+='<div class="days" role="group" aria-label="Choisir la séance">'+[1,2,3,4,5].map(d=>{const dn=doneDays.has(String(d));return '<button class="day'+(dn?' doneday':'')+(String(d)===todayKey?' today':'')+'" data-pick="'+d+'" aria-pressed="'+(pick===String(d))+'">'+DAYS[d]+'<small>'+(dn?'fait':String(d)===todayKey?'auj.':esc(S.program.days[d]?S.program.days[d].title.split(/[ ,/]/)[0]:''))+'</small></button>'}).join('')+'</div>';
+  if(!pick){h+='<div class="panel chf"><h2>Repos</h2><p class="muted" style="margin:0">Le week-end, c\'est récupération complète. Si tu as raté une séance dans la semaine, choisis-la au-dessus.</p></div></div>';return h}
   const day=S.program.days[pick];
-  if(!day)return h+'<div class="panel"><p class="muted" style="margin:0">Pas de séance prévue ce jour-là.</p></div></div>';
-  h+='<div class="panel"><div><div class="label">'+DAYN[pick]+' · ≈ '+estMinutes(day)+' min</div><h2 style="margin-top:4px">'+esc(day.title)+'</h2><div class="muted" style="font-size:14px;margin-top:2px">'+esc(day.focus||'')+'</div></div>';
+  if(!day)return h+'<div class="panel chf"><p class="muted" style="margin:0">Pas de séance prévue ce jour-là.</p></div></div>';
+  h+='<div class="panel chf"><div><div class="label">'+(pick===todayKey?'Aujourd\'hui':DAYN[pick])+' · ≈ '+estMinutes(day)+' min</div><h2 class="big2">'+esc(day.title)+'</h2>'+(day.focus?'<div class="muted" style="font-size:14px;margin-top:2px">'+esc(day.focus)+'</div>':'')+'</div>';
   h+='<ul class="exlist">';
   day.blocks.forEach(b=>{b.exercises.forEach((e,i)=>{h+='<li><span class="n">'+(b.kind!=='single'?'<span class="tag">'+kindTxt[b.kind]+' '+String.fromCharCode(65+i)+'</span> ':'')+esc(e.name)+'</span><span class="s">'+b.sets+' × '+esc(repsTxt(e))+'</span></li>'})});
   h+='</ul>';
   if(doneDays.has(pick))h+='<div class="notice good">Séance déjà faite cette semaine.</div>';
-  h+='<button class="btn primary block" data-act="start" data-day="'+pick+'">Démarrer la séance</button></div>';
+  h+='<button class="btn primary block chf cta" data-act="start" data-day="'+pick+'">Entrer dans l\'arène</button></div>';
   return h+'</div>';
+}
+function viewRanks(){
+  const g=glory();const k=rankOf(g.total);
+  let h='<div class="stack">'+rankCard(true);
+  h+='<div class="panel chf"><h2>Gloire gagnée</h2><ul class="prs"><li><span>'+g.n+' séance'+(g.n>1?'s':'')+' terminée'+(g.n>1?'s':'')+' × '+GLORY.session+'</span><span class="num">'+(g.n*GLORY.session).toLocaleString('fr-FR')+'</span></li><li><span>'+g.recs+' record'+(g.recs>1?'s':'')+' battu'+(g.recs>1?'s':'')+' × '+GLORY.record+'</span><span class="num">'+(g.recs*GLORY.record).toLocaleString('fr-FR')+'</span></li><li><span>'+g.full+' semaine'+(g.full>1?'s':'')+' complète'+(g.full>1?'s':'')+' (5/5) × '+GLORY.week+'</span><span class="num">'+(g.full*GLORY.week).toLocaleString('fr-FR')+'</span></li><li><b>Total</b><b class="num" style="color:var(--gold)">'+g.total.toLocaleString('fr-FR')+'</b></li></ul><p class="muted" style="margin:0;font-size:13px">Un record = mieux que toutes tes séances précédentes sur un exercice (charge, ou reps à charge égale), 4 maximum par séance. Une semaine ratée te coûte ta série de Discipline, jamais ton rang.</p></div>';
+  h+='<h2 style="margin-top:6px">Échelle des rangs</h2><div class="ladder">';
+  for(let i=RANKS.length-1;i>=0;i--){const r=RANKS[i];const me=k.st.r===i;const passed=k.st.r>i;
+    const divs=r.solo?'<div class="dv"><span class="'+(me?'me':'')+'">Unique</span></div>':'<div class="dv">'+DIV.map((d,j)=>'<span class="'+(passed||(me&&j<k.st.d)?'ok':me&&j===k.st.d?'me':'')+'">'+d+'</span>').join('')+'</div>';
+    const at=STEPS.find(s=>s.r===i).at;
+    h+='<div class="rk chf'+(me?' me':'')+(r.k==='leo'?' leo':'')+(!me&&!passed&&r.k!=='leo'?' lock':'')+'">'+shield(r,54)+'<div style="min-width:0"><h3>'+esc(r.n)+'</h3><p>'+esc(r.m)+(me?' · tu es ici':!passed?' · dès '+at.toLocaleString('fr-FR')+' gloire':'')+'</p>'+divs+'</div></div>'}
+  h+='</div><h2 style="margin-top:10px" id="progress">Progrès</h2>';
+  return h+viewProgress().replace(/^<div class="stack">/,'');
 }
 
 function setRow(ex,entry,r,tagl,isNext){
@@ -281,7 +339,7 @@ function viewProgress(){
   let h='<div class="stack">'+viewOverview();
   const W=S.weights.slice().sort((a,b)=>a.date<b.date?-1:1);
   const lastW=W[W.length-1];
-  h+='<div class="panel"><div class="row" style="justify-content:space-between"><h2>Poids de corps</h2><span class="muted num">départ '+fmtNum(G.goalStart)+' kg · objectif '+fmtNum(G.goalEnd)+' kg</span></div>';
+  h+='<div class="panel" id="weigh"><div class="row" style="justify-content:space-between"><h2>Poids de corps</h2><span class="muted num">départ '+fmtNum(G.goalStart)+' kg · objectif '+fmtNum(G.goalEnd)+' kg</span></div>';
   if(W.length){
     const ref=W.filter(w=>parseYmd(w.date)<=new Date(parseYmd(lastW.date).getTime()-27*864e5)).pop()||W[0];
     const weeks=Math.max(1,(parseYmd(lastW.date)-parseYmd(ref.date))/(7*864e5));
@@ -340,7 +398,7 @@ function viewSettings(){
   const G=S.settings;
   let h='<div class="stack"><h2>Réglages</h2>';
   h+='<form class="panel form" data-form="settings">'+
-   '<label class="full">Ton prénom<input class="field" id="set-name" name="name" value="'+esc(G.name)+'" placeholder="Affiché en haut de l\'app" autocomplete="given-name"></label>'+
+   '<label class="full">Ton prénom<input class="field" id="set-name" name="name" value="'+esc(G.name)+'" placeholder="Affiché sur l\'accueil" autocomplete="given-name"></label>'+
    '<label>Poids de départ (kg)<input class="field num" id="set-gs" name="goalStart" inputmode="decimal" value="'+esc(fmtNum(G.goalStart))+'"></label>'+
    '<label>Objectif (kg)<input class="field num" id="set-ge" name="goalEnd" inputmode="decimal" value="'+esc(fmtNum(G.goalEnd))+'"></label>'+
    '<label class="full">Pas des boutons + / − pour la charge<select class="field" id="set-step" name="kgStep">'+[0.5,1,1.25,2,2.5,5].map(v=>'<option value="'+v+'"'+(Number(G.kgStep)===v?' selected':'')+'>'+fmtNum(v)+' kg</option>').join('')+'</select></label>'+
@@ -411,7 +469,7 @@ function ovModel(){
   }
   if(S.timer&&!S.timer.min){const left=timerLeft();
     if(left<=0)return {key:'r-go',go:true,label:'Série suivante',what:S.timer.next,sub:'',val:'GO',unit:'',frac:1,btns:'<button class="btn primary wide" data-act="t-skip">C\'est parti</button>'};
-    return {key:'r-run',label:'Repos',what:'Ensuite : '+S.timer.next,sub:'',val:mmss(left),unit:'',frac:left/S.timer.total,btns:'<button class="btn" data-act="t-sub">−15 s</button><button class="btn" data-act="t-add">+15 s</button><button class="btn" data-act="t-skip">Passer</button>',min:true};
+    return {key:'r-run',label:'Repos',what:'Ensuite : '+S.timer.next,sub:'',val:mmss(left),unit:'',frac:left/S.timer.total,btns:'<button class="btn" data-act="t-sub">−15 s</button><button class="btn" data-act="t-add">+15 s</button><button class="btn primary" data-act="t-skip">Passer</button>',min:true};
   }
   return null;
 }
@@ -509,9 +567,10 @@ document.addEventListener('click',e=>{
   if(a==='finish'){S.confirm='finish';render();return}
   if(a==='cancel'){S.confirm='cancel';render();return}
   if(a==='confirm-no'){S.confirm=null;render();return}
-  if(a==='finish-ok'){const s=S.active;s.status='done';s.finishedAt=Date.now();clearTimeout(saveT);const id=s.id;
+  if(a==='finish-ok'){const before=rankOf(glory().total).label;const s=S.active;s.status='done';s.finishedAt=Date.now();clearTimeout(saveT);const id=s.id;
     S.sessions=S.sessions.filter(x=>x.id!==id).concat([s]);S.active=null;S.timer=null;S.chrono=null;S.confirm=null;keepAwake(false);
-    if(persist())toast('Séance enregistrée. Bien joué'+(S.settings.name?', '+S.settings.name:'')+'.');
+    const after=rankOf(glory().total).label;
+    if(persist())toast(after!==before?'Nouveau rang : '+after+'. Avec ton bouclier, ou dessus.':'Séance enregistrée. Bien joué'+(S.settings.name?', '+S.settings.name:'')+'.');
     drawAll();S.tab='history';S.openHist[id]=true;render();window.scrollTo(0,0);return}
   if(a==='cancel-ok'){clearTimeout(saveT);S.active=null;S.timer=null;S.chrono=null;S.confirm=null;persist();drawAll();keepAwake(false);render();return}
   if(a==='t-add'){if(S.timer){S.timer.end=Math.max(S.timer.end,Date.now())+15000;S.timer.total+=15;S.timer.rang=false;S.timer.ticks=[];persist();drawAll()}return}
@@ -523,6 +582,7 @@ document.addEventListener('click',e=>{
   if(a==='hdel'){S.confirm='hdel:'+t.dataset.id;render();return}
   if(a==='hdel-ok'){S.sessions=S.sessions.filter(s=>s.id!==t.dataset.id);S.confirm=null;persist();toast('Séance supprimée.');render();return}
   if(a==='lift'){S.progEx=t.dataset.id;try{localStorage.setItem('agoge.progEx',S.progEx)}catch(_){}render();const el=document.getElementById('detail');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});return}
+  if(a==='weigh'||a==='force'){S.tab='ranks';try{localStorage.setItem('agoge.tab',S.tab)}catch(_){}render();const el=document.getElementById(a==='weigh'?'weigh':'progress');if(el)el.scrollIntoView({block:'start'});if(a==='weigh'){const i=document.getElementById('w-kg');if(i)i.focus({preventScroll:true})}return}
   if(a==='about'){S.aboutOpen=!S.aboutOpen;render();return}
   if(a==='more'){S.histDays+=28;render();return}
   if(a==='restart'){S.confirm='restart';render();return}
@@ -553,6 +613,7 @@ document.addEventListener('submit',e=>{
   const fd=new FormData(f);
   if(f.dataset.form==='weight'){const kg=parseNum(fd.get('kg'));if(kg==null||kg<30||kg>200){toast('Entre un poids valide en kg.');return}
     const d=today();S.weights=S.weights.filter(w=>w.date!==d).concat([{date:d,kg:Math.round(kg*10)/10}]);if(persist())toast('Pesée enregistrée : '+fmtNum(kg)+' kg.');render();return}
+  if(f.dataset.form==='hello'){const n=String(fd.get('name')||'').trim().slice(0,40);if(!n)return;S.settings=Object.assign({},S.settings,{name:n});persist();render();return}
   if(f.dataset.form==='settings'){const G=Object.assign({},S.settings);G.name=String(fd.get('name')||'').trim().slice(0,40);
     const gs=parseNum(fd.get('goalStart')),ge=parseNum(fd.get('goalEnd')),st=parseNum(fd.get('kgStep'));
     if(gs!=null&&gs>=30&&gs<=200)G.goalStart=gs;if(ge!=null&&ge>=30&&ge<=200)G.goalEnd=ge;if(st)G.kgStep=st;
