@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const APP_VERSION='1.0';
+const APP_VERSION='1.1';
 const $app=document.getElementById('app'),$tabs=document.getElementById('tabs'),$timer=document.getElementById('timer'),$ov=document.getElementById('overlay'),$toast=document.getElementById('toast');
 const DAYN={1:'Lundi',2:'Mardi',3:'Mercredi',4:'Jeudi',5:'Vendredi'};
 const DAYS={1:'L',2:'M',3:'M',4:'J',5:'V'};

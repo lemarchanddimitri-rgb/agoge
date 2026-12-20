@@ -10,6 +10,8 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--fg)}
+/* iPhone, app ajoutée à l'écran d'accueil : sans ça, iOS laisse un vide sous la barre d'onglets (bug connu avec la barre d'état transparente). */
+html{min-height:calc(100% + var(--sat))}
 body{font-family:var(--f-body);font-size:15px;line-height:1.45;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
 button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 [hidden]{display:none!important}
