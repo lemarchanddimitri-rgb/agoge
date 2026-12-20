@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const APP_VERSION='2.2';
+const APP_VERSION='2.3';
 const $app=document.getElementById('app'),$tabs=document.getElementById('tabs'),$timer=document.getElementById('timer'),$ov=document.getElementById('overlay'),$toast=document.getElementById('toast');
 const DAYN={1:'Lundi',2:'Mardi',3:'Mercredi',4:'Jeudi',5:'Vendredi'};
 const DAYS={1:'L',2:'M',3:'M',4:'J',5:'V'};
@@ -380,8 +380,12 @@ function viewProgress(){
     h+='<div class="row" style="justify-content:space-between"><span class="label">Record</span><span class="num" style="font-size:20px;color:var(--gold);font-weight:700">'+(useKg?fmtNum(best.p.top)+' kg × '+best.p.repsAtTop:best.p.total+(f&&f.ex.unit==='s'?' s':' reps'))+' <span class="muted" style="font-size:14px;font-weight:500">('+fmtShort(best.s.date)+')</span></span></div>';
   }
   h+='</div>';
-  const recs=[];opts.forEach(o=>{const s=seriesFor(o.e.id);if(!s.length)return;let b=s[0];s.forEach(x=>{if(better(b.p,x.p))b=x});recs.push({e:o.e,b})});
-  if(recs.length){h+='<div class="panel"><h2>Records</h2><ul class="prs">'+recs.map(r=>'<li><span>'+esc(r.e.name)+'</span><span class="num" style="color:var(--gold);white-space:nowrap">'+(r.b.p.top>0?fmtNum(r.b.p.top)+' kg × '+r.b.p.repsAtTop:r.b.p.total+(r.e.unit==='s'?' s':' reps'))+'</span></li>').join('')+'</ul></div>'}
+  const recs=[];opts.forEach(o=>{const s=seriesFor(o.e.id);if(!s.length)return;let b=s[0];s.forEach(x=>{if(better(b.p,x.p))b=x});recs.push({d:o.d,e:o.e,b})});
+  if(recs.length){S.openRec=S.openRec||{};
+    h+='<div class="panel"><div class="row" style="justify-content:space-between"><h2>Records</h2><span class="muted">'+recs.length+' exercices · touche un jour</span></div>';
+    [1,2,3,4,5].forEach(d=>{const R=recs.filter(r=>r.d===d);if(!R.length)return;
+      h+='<details class="recday" data-racc="'+d+'"'+(S.openRec[d]?' open':'')+'><summary><span><b>'+DAYN[d]+'</b> · '+esc(S.program.days[d].title)+'</span><span class="muted">'+R.length+' ▾</span></summary><ul class="prs">'+R.map(r=>'<li><span>'+esc(r.e.name)+'</span><span class="num" style="color:var(--gold);white-space:nowrap">'+(r.b.p.top>0?fmtNum(r.b.p.top)+' kg × '+r.b.p.repsAtTop:r.b.p.total+(r.e.unit==='s'?' s':' reps'))+'</span></li>').join('')+'</ul></details>'});
+    h+='</div>'}
   return h+'</div>';
 }
 
@@ -649,7 +653,7 @@ document.addEventListener('submit',e=>{
     ex.cues=String(fd.get('cues')||'').split('\n').map(x=>x.trim()).filter(Boolean).slice(0,6);
     S.editing=null;saveProgram(P);return}
 });
-document.addEventListener('toggle',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.dacc)S.openDays[t.dataset.dacc]=t.open},true);
+document.addEventListener('toggle',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.dacc)S.openDays[t.dataset.dacc]=t.open;if(t&&t.dataset&&t.dataset.racc){S.openRec=S.openRec||{};S.openRec[t.dataset.racc]=t.open}},true);
 
 /* ---------- démarrage ---------- */
 if(S.active)keepAwake(true);
